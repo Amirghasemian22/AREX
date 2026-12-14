@@ -38,11 +38,25 @@
   function mkBtn(label, fn, cls) { const b = document.createElement('button'); b.type = 'button'; b.className = cls || 'chip'; b.textContent = label; b.addEventListener('click', e => { e.stopPropagation(); fn(e); }); return b; }
 
   /* ---------- chat ---------- */
+  function renderBody(el, text) {            // plain text -> tidy paragraphs / bullets / headings (no innerHTML)
+    String(text).split('\n').forEach(line => { const t = line.trim(); if (!t) return; const d = document.createElement('div');
+      if (/^[•\-*]\s+/.test(t)) { d.className = 'arex-li'; d.textContent = t.replace(/^[•\-*]\s+/, ''); }
+      else if (/^\d+[.)]\s/.test(t)) { d.className = 'arex-li num'; d.textContent = t; }
+      else if (/[:：]$/.test(t) && t.length < 70) { d.className = 'arex-h'; d.textContent = t; }
+      else { d.className = 'arex-p'; d.textContent = t; }
+      d.dir = /[\u0600-\u06FF]/.test(t) ? 'rtl' : 'ltr';   // a line that starts with an English term (SL, TP, RSI) must still read right-to-left
+      el.appendChild(d); });
+  }
+  function userFacts(s) {                     // small, non-sensitive summary so answers can be personal (never the journal itself)
+    try { const v = arexV98(), a = v.accounts.find(x => x.id === v.activeAccountId) || {}, bal = s.limits && s.limits.balance > 0 ? Math.round(s.limits.balance) : null, vd = B().verdict(s);
+      return { balance: bal, accountType: a.type, riskLimitPct: (s.cfg && s.cfg.maxRiskPct) || (s.limits && s.limits.riskPerTradePct) || null, riskAmounts: bal ? { pct1: Math.round(bal * 0.01 * 100) / 100, pct05: Math.round(bal * 0.005 * 100) / 100 } : undefined,
+        todayStatus: vd.label + (vd.reasons[0] ? ' — ' + vd.reasons[0].text : ''), openTrades: s.open.length, topMistakes: (s.mistakes || []).slice(0, 3).map(m => m.key) }; } catch (e) { return {}; }
+  }
   function addMsg(role, text, extra) {
     const h = $('arexChatHistory'); if (!h) return;
     const el = document.createElement('div'); el.className = 'arex-chat-msg ' + role;
     const lb = document.createElement('small'); lb.textContent = role === 'user' ? 'شما' : 'آرکس'; el.appendChild(lb);
-    const body = document.createElement('div'); body.className = 'arex-brain-text'; body.textContent = text; el.appendChild(body);
+    const body = document.createElement('div'); body.className = 'arex-brain-text arex-msg'; renderBody(body, text); el.appendChild(body);
     if (extra && extra.nav && extra.nav.length) { const row = document.createElement('div'); row.className = 'arex-brain-actions'; extra.nav.forEach(n => row.appendChild(mkBtn('↗ ' + n.label, () => go(n.view), 'chip arex-go-chip'))); el.appendChild(row); }
     h.appendChild(el); h.scrollTop = h.scrollHeight;
     hist.push({ role: role === 'user' ? 'user' : 'assistant', content: text }); if (hist.length > 20) hist.splice(0, 2);
@@ -69,8 +83,7 @@
   const isPersonal = t => PERSONAL.test(t) || /(میتونم|می ?تونم|مجازم)\s+(الان\s+)?(معامله|ترید)\s*(کنم|بزنم)/.test(t);
   const kbWorthy = t => t.trim().length >= 4 && !/^(سلام|درود|مرسی|ممنون|خسته نباشی|خداحافظ|hi|hello|thanks)\b/i.test(t.trim());
   function addKb(ka) {
-    const src = (ka.sources || []).map(x => x.label).filter(Boolean).slice(0, 2).join(' · ');
-    addMsg('assistant', ka.text + (src ? '\n\n📖 ' + src : ''), { chips: ['چک‌لیست قبل از ورود', 'ممیزی معاملات من', 'وضعیت امروز'] });
+    addMsg('assistant', ka.text, { chips: ['چک‌لیست قبل از ورود', 'ممیزی معاملات من', 'وضعیت امروز'] });
   }
   function auditText() {
     const r = arexKB.audit(), a = r.a, L = [];
@@ -86,7 +99,7 @@
       await refreshKB(); addMsg('user', text);
       const s = snap(), kbOn = window.arexKB && arexKB.ready(), personal = isPersonal(text);
       if (/ممیزی|نقض.*(قانون|دانش)|(رفتار|معاملات|ژورنال)\s*من.*(قانون|ریسک|درست|خلاف)|الگوی رفتاری|انتقام/.test(text)) { addMsg('assistant', auditText(), { nav: [{ label: 'مرور و گزارش‌ها', view: 'reviewcenter' }], chips: ['قدم بعدی چیه؟', 'وضعیت امروز'] }); return; }
-      let ka = null; if (kbOn && !personal && kbWorthy(text)) { ka = await arexKB.ask(text); if (ka.confidence >= 0.34 && !ka.needs) { addKb(ka); return; } }
+      let ka = null; if (kbOn && !personal && kbWorthy(text)) { ka = await arexKB.ask(text, { history: hist.slice(0, -1).slice(-6), uc: userFacts(s) }); if (ka.confidence >= 0.34 && !ka.needs) { addKb(ka); return; } }
       const ans = B().answer(text, s);
       if (!ans.needsAI) { addMsg('assistant', ans.text, ans); return; }
       if (ka && !window.arexReadAiEndpoint()) { addKb(ka); return; }
