@@ -133,8 +133,8 @@ test('private KB: answers only (no files), needs a Google token, is rate limited
   assert.equal((await worker.fetch(ask('ریسک هر معامله'), { GOOGLE_CLIENT_ID: 'arex-client' }, ctx)).status, 503);
   const res = await worker.fetch(ask('ریسک هر معامله چقدر باشه'), env, ctx), data = await res.json();
   assert.equal(res.status, 200); assert.ok(data.confidence >= 0.5 && /۱٪/.test(data.text));
-  assert.ok(data.context.length <= 5 && data.context.every(c => c.text.length <= 600)); assert.equal(JSON.stringify(data).includes('"chunks"'), false);   // never the pack itself
-  const d = await (await worker.fetch(ask('فیلتر خبر داوجونز چیه'), env, ctx)).json(); assert.match(d.text, /تصمیم تو: تصمیم مالک/);
+  assert.equal(data.via, 'rules'); assert.equal(data.context, undefined); assert.equal(data.sources, undefined); assert.equal(JSON.stringify(data).includes('"chunks"'), false);   // never the pack, never excerpts or section names
+  const d = await (await worker.fetch(ask('فیلتر خبر داوجونز چیه'), env, ctx)).json(); assert.match(d.text, /قاعده‌ی نهایی: تصمیم مالک/);
   const empty = await (await worker.fetch(ask('قیمت بیت کوین فردا'), env, ctx)).json(); assert.equal(empty.confidence, 0);
   assert.equal((await worker.fetch(ask('   '), env, ctx)).status, 400);
   assert.equal((await worker.fetch(ask('ریسک', { Authorization: 'Bearer t' }), { ...env, KB_ALLOWED_EMAILS: 'owner@example.com' }, ctx)).status, 403);
@@ -145,4 +145,29 @@ test('the public site ships no knowledge data and no knowledge page', () => {
   const fs = require('node:fs'), path = require('node:path'), root = path.join(__dirname, '..'), html = fs.readFileSync(path.join(root, 'index.html'), 'utf8'), sw = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
   assert.equal(/kb-pack|Forex_Strategy|js\/core\/kb\.js/.test(html + sw), false); assert.equal(fs.existsSync(path.join(root, 'data')), false);
   assert.match(fs.readFileSync(path.join(root, '.gitignore'), 'utf8'), /private-kb\//);
+});
+
+
+const kbSkip = !require('node:fs').existsSync(require('node:path').join(__dirname, '..', 'private-kb', 'Forex_Strategy_Knowledge_Base.md')) && 'private-kb/ not present';
+test('private KB + Gemini: natural answer is accepted only when it follows the rules; otherwise the clean rule-based answer is returned', { skip: kbSkip }, async () => {
+  const fs = require('node:fs'), path = require('node:path'), kbEngine = require('../js/core/kb.js'), pack = kbEngine.parse(fs.readFileSync(path.join(__dirname, '..', 'private-kb', 'Forex_Strategy_Knowledge_Base.md'), 'utf8'));
+  const store = kv(); store.m.set('pack', JSON.stringify(pack)); const calls = [];
+  const make = (reply, status = 200) => loadWorker(async (url, opts) => {
+    if (String(url).includes('tokeninfo')) return new Response(JSON.stringify({ aud: 'arex-client', sub: 'u-' + Math.random(), email: 'u@example.com', email_verified: 'true' }), { status: 200 });
+    if (String(url).includes('generativelanguage')) { calls.push({ url: String(url), opts }); return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: reply }] } }] }), { status }); }
+    throw new Error('unexpected ' + url); });
+  const env = { AREX_KB: store, GOOGLE_CLIENT_ID: 'arex-client', GEMINI_API_KEY: 'g-key' };
+  const ask = (worker, e, q, extra = {}) => worker.fetch(req('/kb', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer t' }, body: JSON.stringify(Object.assign({ q }, extra)) }), e, ctx).then(r => r.json());
+  const good = 'حداکثر ریسک هر معامله ۱٪ از موجودی است و مقدار ترجیحی ۰٫۵٪.\n\n• قبل از ورود SL را مشخص کن.\n• بعد حجم لات را محاسبه کن.';
+  let d = await ask(make('**' + good + '**'), env, 'ریسک هر معامله چقدر باشه؟');
+  assert.equal(d.via, 'llm'); assert.equal(d.text.includes('**'), false); assert.match(d.text, /حداکثر ریسک/);
+  const sent = JSON.parse(calls[0].opts.body); assert.equal(calls[0].opts.headers['x-goog-api-key'], 'g-key'); assert.match(sent.systemInstruction.parts[0].text, /HARD RULES/);
+  const userText = sent.contents[0].parts[0].text; assert.ok(userText.length < 14000); assert.match(userText, /AREX_FACTS_JSON/); assert.equal(userText.includes('"chunks"'), false);
+  d = await ask(make('طبق دانش‌نامه ریسک ۱٪ است و ترجیح ۰٫۵٪.'), env, 'ریسک هر معامله چقدر باشه؟'); assert.equal(d.via, 'rules'); assert.doesNotMatch(d.text, /دانش/);   // source talk rejected
+  d = await ask(make('ریسک هر معامله ۷٪ است و حتماً باید رعایت شود.'), env, 'ریسک هر معامله چقدر باشه؟'); assert.equal(d.via, 'rules');                  // invented number rejected
+  d = await ask(make('x', 500), env, 'ریسک هر معامله چقدر باشه؟'); assert.equal(d.via, 'rules');                                                              // provider error -> fallback
+  const n0 = calls.length; d = await ask(make(good), { ...env, KB_LLM: 'off' }, 'ریسک هر معامله چقدر باشه؟'); assert.equal(d.via, 'rules'); assert.equal(calls.length, n0);
+  d = await ask(make('با موجودی فعلی‌ات یعنی حداکثر ۱۰۰ دلار و ترجیحاً ۵۰ دلار.'), env, 'ریسک هر معامله چقدر باشه؟', { uc: { balance: 10000, riskAmounts: { pct1: 100, pct05: 50 }, evil: 'x' } }); assert.equal(d.via, 'llm');   // personal numbers come from the user context
+  const n1 = calls.length; d = await ask(make(good), env, 'تعارض ها'); assert.equal(d.via, 'rules'); assert.equal(calls.length, n1);
+  d = await ask(make(good), env, 'برای پراپ؟', { history: [{ role: 'user', content: 'ریسک هر معامله چقدر باشه' }, { role: 'assistant', content: 'حداکثر ۱٪' }] }); assert.ok(d.confidence > 0);       // short follow-up reuses the previous question
 });

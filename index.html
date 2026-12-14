@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <script>try{localStorage.setItem("arex_v57_tour_done","1");localStorage.setItem("arex_v965_tour_seen","1")}catch(e){}try{if(localStorage.getItem("arex-last-auth-uid")&&localStorage.getItem("arex-force-login")!=="1")document.documentElement.classList.add("arex-silent-entry")}catch(e){}</script>
 <style>html.arex-silent-entry #arexAuthGate{display:none!important}html.arex-silent-entry.arex-auth-open body>:not(#arexAuthGate):not(script):not(style){visibility:visible!important;pointer-events:auto!important}</style>
-<title>AREX V9.9.4</title>
+<title>AREX V9.8.0</title>
 <meta name="description" content="AREX دستیار شخصی مدیریت معاملات است: ژورنال معاملاتی، مدیریت ریسک، قوانین استراتژی، تقویم اقتصادی، سشن‌های بازار، ثبت روان‌شناسی و تحلیل عملکرد در یک فضای کاری نصب‌شدنی.">
 <meta name="keywords" content="ژورنال معاملات فارکس, تریدینگ ژورنال, چک‌لیست بهبود عملکرد معاملاتی, مدیریت ریسک معاملات, ردیاب پراپ فرم, تقویم اقتصادی فارکس, forex trading journal, prop firm tracker">
 <meta name="robots" content="index, follow">
@@ -7761,9 +7761,16 @@ window.arexRunRuntimeVerification = async function(options={}) {
    fcBusy=true;status.textContent='در حال دریافت رویدادهای اقتصادی…';box.innerHTML='<div class="fc-loading"><span class="fc-loader"></span><b>در حال همگام‌سازی تقویم</b><small>داده‌ها مستقیماً از Finance Calendar دریافت می‌شوند.</small></div>';
    try{
      const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),15000);
-     const res=await fetch(fcEndpoint,{headers:{Accept:'application/json'},signal:ctrl.signal,cache:'no-store'});clearTimeout(timer);
-     if(!res.ok)throw new Error('HTTP '+res.status);
-     const data=await res.json();const raw=Array.isArray(data)?data:(Array.isArray(data.events)?data.events:Array.isArray(data.data)?data.data:[]);
+     let data=null,fcVia='';
+     // 1) your own Worker (/calendar = Forex Factory weekly feed, CORS-safe)  2) the free public API as a fallback
+     const wbase=((typeof window.AREX_GET_EDGE_WORKER_URL==='function'&&window.AREX_GET_EDGE_WORKER_URL())||'').replace(/\/+$/,'');
+     if(wbase){try{const wr=await fetch(wbase+'/calendar',{headers:{Accept:'application/json'},signal:ctrl.signal,cache:'no-store'});if(wr.ok){data=await wr.json();fcVia='worker';}}catch(_){}}
+     if(!data){
+       const res=await fetch(fcEndpoint,{headers:{Accept:'application/json'},signal:ctrl.signal,cache:'no-store'});
+       if(!res.ok){throw new Error((res.status===401||res.status===403)?('منبع رایگان خارجی دسترسی را رد کرد (HTTP '+res.status+'). آدرس Worker را در تنظیمات ← اعلان‌ها وارد کن تا تقویم از Worker خودت بیاید.'):('HTTP '+res.status));}
+       data=await res.json();fcVia='free';
+     }
+     clearTimeout(timer);window.__arexFcVia=fcVia;const raw=Array.isArray(data)?data:(Array.isArray(data.events)?data.events:Array.isArray(data.data)?data.data:[]);
      if(!raw.length&&data&&data.events===undefined)throw new Error('پاسخ API ساختار رویداد قابل تشخیص ندارد');
      fcEvents=raw.map((e,i)=>{const dt=fcDate(e),rawCountry=e.country||e.currency||e.country_code||'';const src=String(e.source_url||e.url||'');let safeSource='';try{const u=new URL(src);if(u.protocol==='https:'||u.protocol==='http:')safeSource=u.href;}catch(_){}return{id:e.id||e.series_code||String(i),name:e.name||e.event||e.title||'رویداد اقتصادی',country:fcNormalizeCountry(rawCountry),countryRaw:String(rawCountry),impact:fcNormalizeImpact(e.impact??e.importance),date:dt,source:safeSource,period:e.period||'',consensus:e.consensus||e.forecast||'',prior:e.prior||e.previous||'',actual:e.actual||'',status:e.status||''};}).filter(e=>e.date&&!Number.isNaN(e.date.getTime())).sort((a,b)=>a.date-b.date);
      fcLast=Date.now();window.__arexFcEvents=fcEvents;const last=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Tehran',hour:'2-digit',minute:'2-digit'}).format(new Date(fcLast));status.textContent=fcEvents.length?`آخرین دریافت ${last} · ${fcEvents.length} رویداد معتبر · زمان تهران`:'اتصال موفق بود؛ برای بازه درخواست‌شده رویداد معتبری برنگشت.';renderFc();
@@ -8200,6 +8207,7 @@ body[data-bg="minimal"]{background-image:radial-gradient(ellipse at 80% 0%,rgba(
 <script src="js/ui/mobile-shell.js"></script>
 <script src="js/ui/shell.js"></script>
 <script src="js/ui/checkin.js"></script>
+<script src="js/ui/journal-clean.js"></script>
 <script src="js/ui/dashboard-v2.js"></script>
 <style id="phase20-ui-quality">
 /* Phase 20: direction-safe controls, keyboard focus, and narrow viewport resilience. */

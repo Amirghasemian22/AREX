@@ -34,11 +34,11 @@ test('strategy questions stay inside that strategy and never merge strategies', 
 });
 
 test('conflicts are reported, and a saved user decision replaces the open warning', () => {
-  const all = ask('تعارض ها'); assert.equal(all.conflicts.length, 13); assert.match(all.text, /13 مورد/); assert.match(all.text, /0 مورد را تو/);
+  const all = ask('تعارض ها'); assert.equal(all.conflicts.length, 13); assert.match(all.text, /هنوز قطعی نیستند/); assert.match(all.text, /13\./);
   const q = 'فیلتر خبر داوجونز چیه';
-  assert.match(ask(q).text, /⚠️ ابهام ثبت‌شده K1/);
-  const decided = ask(q, { decisions: { K1: { text: 'قانون پایه معتبر است' } } }); assert.match(decided.text, /✅ K1 — تصمیم تو: قانون پایه معتبر است/); assert.doesNotMatch(decided.text, /⚠️ ابهام ثبت‌شده K1/);
-  assert.match(ask('تعارض ها', { decisions: { K1: { text: 'x' } } }).text, /1 مورد را تو/);
+  assert.match(ask(q).text, /⚠️ این مورد هنوز قطعی نیست/);
+  const decided = ask(q, { decisions: { K1: { text: 'قانون پایه معتبر است' } } }); assert.match(decided.text, /✅ قاعده‌ی نهایی: قانون پایه معتبر است/); assert.doesNotMatch(decided.text, /⚠️ این مورد هنوز قطعی نیست/);
+  assert.match(ask('تعارض ها', { decisions: { K1: { text: 'x' } } }).text, /12\./); assert.doesNotMatch(ask('تعارض ها', { decisions: { K1: { text: 'x' } } }).text, /13\./);
 });
 
 test('unrelated or unknowable questions get an honest "not found" instead of a guess', () => {
@@ -54,4 +54,9 @@ test('typos / spelling variants and synonyms still find the right section', () =
 
 test('checklist intent returns the general setup process verbatim', () => {
   const a = ask('چک لیست قبل از ورود'); assert.match(a.text, /نماد و استراتژی مربوط را تعیین کن/); assert.ok(a.confidence >= .9);
+});
+
+test('answers never mention the source (knowledge base / notes / sessions / sections)', () => {
+  const qs = ['ریسک هر معامله چقدر باشه', 'قوانین استراتژی طلا', 'اردربلاک چیه', 'فیلتر خبر داوجونز چیه', 'حد ضرر رو میتونم جابجا کنم', 'اسپرد چیه', 'چک لیست قبل از ورود', 'تعارض ها', 'قیمت بیت کوین فردا', 'COP یعنی چی', 'ترید خبری چطوره', 'RSI چطور استفاده بشه'];
+  qs.forEach(q => { const t = ask(q).text; assert.doesNotMatch(t, /دانش[‌ ]?نامه|عین متن|جلسه\s*[\d۰-۹]|§|یادداشت‌ها|منبع(?! آماری)/, q + ' -> ' + t.slice(0, 80)); assert.doesNotMatch(t, /【|📚|📖/); });
 });

@@ -342,3 +342,26 @@ html.arex-locked body>*:not(#arexLock){visibility:hidden!important}
 .arex-ci-moods,.arex-ci-go{display:flex;flex-wrap:wrap;gap:8px}.arex-ci-scale{display:flex;align-items:center;gap:6px}.arex-ci-scale span{font-size:11px;flex:0 0 auto}
 .arex-ci-scale button{flex:1;min-height:44px;border:1px solid var(--border);border-radius:12px;background:var(--panel);color:var(--text);font:800 15px inherit;cursor:pointer}.arex-ci-scale button.on{background:var(--gold);color:#fff;border-color:var(--gold)}
 .arex-ci-scale{direction:rtl}
+
+/* assistant message typography (Vazirmatn, comfortable reading, tidy bullets) */
+.arex-brain-text.arex-msg{white-space:normal;font-family:'Vazirmatn',Tahoma,sans-serif;font-size:14px;line-height:2;color:var(--text)}
+.arex-msg .arex-p,.arex-msg .arex-h,.arex-msg .arex-li{unicode-bidi:isolate;text-align:start;overflow-wrap:anywhere}
+.arex-msg .arex-p{margin:.5em 0}.arex-msg .arex-h{font-weight:800;margin:.8em 0 .2em}
+.arex-msg .arex-li{position:relative;padding-inline-start:1.3em;margin:.3em 0}.arex-msg .arex-li::before{content:'•';position:absolute;inset-inline-start:.25em;color:var(--gold);font-weight:900}
+.arex-msg .arex-li.num{padding-inline-start:0}.arex-msg .arex-li.num::before{content:none}
+.arex-msg>:first-child{margin-top:0}.arex-msg>:last-child{margin-bottom:0}
+
+/* ---------- calm journal ---------- */
+.arex-trade-stats{display:none!important}
+.arex-fold{border:1px solid var(--border);border-radius:12px;padding:0 12px;margin:10px 0;background:rgba(255,255,255,.02)}
+.arex-fold>summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:700;font-size:13px;list-style:none;gap:8px}.arex-fold>summary::-webkit-details-marker{display:none}
+.arex-fold>summary::after{content:'▾';margin-inline-start:auto;opacity:.6;transition:transform .15s}.arex-fold[open]>summary::after{transform:rotate(180deg)}.arex-fold[open]{padding-bottom:12px}
+.arex-trv98-in{margin:8px 0 0;padding:0;border:0;background:none}
+.arex-j-strip{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 12px;margin:8px 0;border:1px dashed var(--border);border-radius:12px;font-size:12px}.arex-j-strip .btn{min-height:32px;padding:0 10px;font-size:12px;margin-inline-start:auto}
+.arex-jf-btn{min-height:34px;padding:0 12px;font-size:12px;margin:6px 0}.arex-jf-btn.on{border-color:var(--gold)}
+.arex-journal-filters.arex-jf-collapsed>*:not(:first-child),.arex-journal-filters.arex-jf-collapsed button{display:none!important}
+.arex-journal-filters.arex-jf-collapsed+.arex-journal-filter-summary{display:none}
+.arex-j-menu{position:relative;display:inline-block}.arex-j-menu>.btn{min-height:36px;padding:0 12px;font-size:12px}
+.arex-j-pop{position:absolute;inset-inline-end:0;top:100%;z-index:50;min-width:210px;padding:6px;border:1px solid var(--border);border-radius:12px;background:var(--bg);box-shadow:0 12px 30px rgba(0,0,0,.35)}.arex-j-pop[hidden]{display:none}
+.arex-j-pop button{display:block;width:100%;text-align:start;padding:10px 12px;border:0;border-radius:8px;background:none;color:var(--text);font:inherit;cursor:pointer;min-height:44px}.arex-j-pop button:hover{background:var(--panel)}
+@media(min-width:1100px){#view-trades>#arexCalcWrap,#view-trades>#riskWarnBanner{grid-column:1!important;grid-row:auto!important;margin:0}}
